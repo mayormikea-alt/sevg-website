@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SEV7N GENERALS (SΞVG) — Admin Portal</title>
+  <title>SEV7N GENERALS (SΞVG) — Admin Approval Portal</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="auth.js"></script>
@@ -11,43 +11,30 @@
   <style>
     body { background: #050208; color: #f3ecfa; font-family: 'Inter', sans-serif; }
     .font-display { font-family: 'Rajdhani', sans-serif; }
-    .glass-card { background: rgba(16, 6, 28, 0.72); border: 1px solid rgba(192, 38, 211, 0.35); }
+    .glass-card { background: rgba(16, 6, 28, 0.72); border: 1px solid rgba(168, 85, 247, 0.35); }
   </style>
 </head>
 <body class="min-h-screen p-4 sm:p-8">
-  <div class="max-w-5xl mx-auto space-y-6">
-    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-fuchsia-500/25 pb-4">
+  <div class="max-w-6xl mx-auto space-y-6">
+    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-purple-500/25 pb-4">
       <div>
-        <span class="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-400/40">Admin Portal</span>
-        <h1 class="mt-2 font-display italic font-bold uppercase text-3xl text-white">SΞVG Command Center</h1>
+        <span class="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-400/40">Admin Only</span>
+        <h1 id="admin-tag" class="mt-2 font-display italic font-bold uppercase text-3xl text-white">SΞVG Command</h1>
       </div>
       <div class="flex flex-wrap gap-2">
         <a href="index.html" class="px-3.5 py-2 rounded-lg text-xs font-display font-bold uppercase tracking-widest border border-purple-500/40 text-purple-200">Landing</a>
         <a href="leader.html" class="px-3.5 py-2 rounded-lg text-xs font-display font-bold uppercase tracking-widest border border-purple-500/40 text-purple-200">Leader</a>
         <a href="member.html" class="px-3.5 py-2 rounded-lg text-xs font-display font-bold uppercase tracking-widest border border-purple-500/40 text-purple-200">Member</a>
-        <button onclick="logout()" class="px-4 py-2 rounded-lg text-xs font-display font-bold uppercase tracking-widest bg-fuchsia-600 text-white">Logout</button>
+        <button onclick="logout()" class="px-4 py-2 rounded-lg text-xs font-display font-bold uppercase tracking-widest bg-purple-600 text-white">Logout</button>
       </div>
     </header>
 
-    <div class="grid grid-cols-3 gap-4 text-center">
-      <div class="glass-card rounded-2xl p-5">
-        <div id="count-users" class="font-display font-bold text-3xl text-white">0</div>
-        <div class="text-[10px] uppercase tracking-widest text-purple-300 mt-1">Members</div>
-      </div>
-      <div class="glass-card rounded-2xl p-5">
-        <div id="count-reg" class="font-display font-bold text-3xl text-fuchsia-400">0</div>
-        <div class="text-[10px] uppercase tracking-widest text-purple-300 mt-1">Tryout applications</div>
-      </div>
-      <div class="glass-card rounded-2xl p-5">
-        <div id="count-admins" class="font-display font-bold text-3xl text-purple-200">0</div>
-        <div class="text-[10px] uppercase tracking-widest text-purple-300 mt-1">Admins &amp; Leaders</div>
-      </div>
-    </div>
+    <div id="admin-notice" role="status" class="text-xs text-fuchsia-300 min-h-[1.25rem]"></div>
 
     <div class="glass-card rounded-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-purple-500/20 flex items-center justify-between">
-        <h2 class="font-display font-bold uppercase tracking-widest text-sm text-white">Accounts &amp; Role Control</h2>
-        <button onclick="loadAdminData()" class="text-xs text-fuchsia-300 hover:text-white">Refresh</button>
+        <h2 class="font-display font-bold uppercase tracking-widest text-sm text-white">Registered Accounts &amp; Approvals</h2>
+        <button onclick="loadUsers()" class="px-3 py-1.5 rounded bg-purple-700/50 border border-purple-400/40 text-xs text-white">Refresh</button>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
@@ -56,8 +43,10 @@
               <th class="px-4 py-3">Gamer Tag</th>
               <th class="px-4 py-3">Email</th>
               <th class="px-4 py-3">Division</th>
+              <th class="px-4 py-3">Rank &amp; Stats</th>
               <th class="px-4 py-3">Role</th>
-              <th class="px-4 py-3 text-right">Actions</th>
+              <th class="px-4 py-3">Approval</th>
+              <th class="px-4 py-3">Actions</th>
             </tr>
           </thead>
           <tbody id="admin-rows" class="divide-y divide-purple-500/15"></tbody>
@@ -67,22 +56,132 @@
   </div>
 
   <script>
-let me;
-async function setRole(id, role) { const { error } = await sb.from('profiles').update({ role }).eq('id', id); if (error) alert(error.message); loadAdminData(); }
-async function removeUser(id) { if (!confirm('Remove this member?')) return; await sb.from('profiles').delete().eq('id', id); loadAdminData(); }
-async function loadAdminData() {
-  me = me || await requireRole('Admin'); if (!me) return;
-  const { data } = await sb.from('profiles').select('*').order('gamer_tag');
-  const { count } = await sb.from('applications').select('*', { count: 'exact', head: true });
-  const list = data || [];
-  document.getElementById('count-users').textContent = list.length;
-  document.getElementById('count-reg').textContent = count || 0;
-  document.getElementById('count-admins').textContent = list.filter(u => u.role !== 'User').length;
-  document.getElementById('admin-rows').innerHTML = list.map(u => `<tr><td class="px-4 py-3 text-white">${esc(u.gamer_tag)}</td><td class="px-4 py-3">${esc(u.email)}</td><td class="px-4 py-3">${esc(u.main_game)}</td><td class="px-4 py-3">${u.role}</td>
-    <td class="px-4 py-3 text-right space-x-2">${u.id === me.id ? 'You' : ['Admin','Leader','User'].map(r => `<button onclick="setRole('${u.id}','${r}')" class="text-fuchsia-300">${r}</button>`).join(' ') + ` <button onclick="removeUser('${u.id}')" class="text-rose-300">Remove</button>`}</td></tr>`).join('');
-}
-loadAdminData();
-</script>
-<script src="staff.js"></script>
+    function setNotice(msg, isError = false) {
+      const el = document.getElementById('admin-notice');
+      el.textContent = msg;
+      el.style.color = isError ? '#fda4af' : '#86efac';
+    }
+
+    async function setApproval(userId, approved) {
+      const { error } = await sb.rpc('admin_set_approval', { target_id: userId, is_approved: approved });
+      if (error) return setNotice(error.message, true);
+      setNotice(approved ? 'Account approved.' : 'Account approval revoked.');
+      loadUsers();
+    }
+
+    async function setRole(userId, role) {
+      const { error } = await sb.rpc('admin_set_role', { target_id: userId, new_role: role });
+      if (error) return setNotice(error.message, true);
+      setNotice('Role updated.');
+      loadUsers();
+    }
+
+    async function deleteUserProfile(userId) {
+      const { error } = await sb.from('profiles').delete().eq('id', userId);
+      if (error) return setNotice(error.message, true);
+      setNotice('Profile deleted.');
+      loadUsers();
+    }
+
+    async function saveProfileEdits(userId) {
+      const row = document.querySelector(`tr[data-user-id="${userId}"]`);
+      if (!row) return;
+
+      const payload = {
+        target_id: userId,
+        new_tag: row.querySelector('[data-field="gamer_tag"]').value.trim(),
+        new_game: row.querySelector('[data-field="main_game"]').value,
+        new_rank: row.querySelector('[data-field="rank"]').value.trim(),
+        new_matches: Number(row.querySelector('[data-field="matches"]').value || 0),
+        new_wins: Number(row.querySelector('[data-field="wins"]').value || 0),
+        new_kd: Number(row.querySelector('[data-field="kd_ratio"]').value || 0)
+      };
+
+      const { error } = await sb.rpc('admin_update_profile', payload);
+      if (error) return setNotice(error.message, true);
+      setNotice('Profile saved and synced to database.');
+      loadUsers();
+    }
+
+    let profilesChannel = null;
+    let isEditingRow = false;
+
+    function subscribeProfilesRealtime() {
+      if (profilesChannel) return;
+      profilesChannel = sb
+        .channel('admin-profiles-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, payload => {
+          if (isEditingRow) {
+            setNotice('Database updated while you are editing. Click Refresh or Save to sync.');
+            return;
+          }
+          setNotice(`Live sync: ${payload.eventType.toLowerCase()} detected in profiles.`);
+          loadUsers();
+        })
+        .subscribe();
+    }
+
+    async function loadUsers() {
+      const me = await requireRole('Admin');
+      if (!me) return;
+      document.getElementById('admin-tag').textContent = me.gamer_tag;
+
+      const { data, error } = await sb
+        .from('profiles')
+        .select('*')
+        .order('approved', { ascending: true })
+        .order('gamer_tag', { ascending: true });
+
+      if (error) return setNotice(error.message, true);
+
+      document.getElementById('admin-rows').innerHTML = (data || []).map(u => {
+        const badge = u.approved
+          ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">Approved</span>'
+          : '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">Pending</span>';
+
+        const isSelf = u.id === me.id;
+        return `
+          <tr data-user-id="${esc(u.id)}" onfocusin="isEditingRow = true" onfocusout="isEditingRow = false">
+            <td class="px-4 py-3 font-semibold text-white">
+              <input data-field="gamer_tag" value="${esc(u.gamer_tag)}" aria-label="Gamer tag for ${esc(u.email)}" class="w-36 px-2 py-1 rounded bg-[#120521] border border-purple-500/30 text-white" />
+            </td>
+            <td class="px-4 py-3 text-purple-200">${esc(u.email)}</td>
+            <td class="px-4 py-3">
+              <select data-field="main_game" aria-label="Division for ${esc(u.gamer_tag)}" class="px-2 py-1 rounded bg-[#120521] border border-purple-500/30 text-white">
+                ${GAMES.map(g => `<option value="${g}" ${u.main_game === g ? 'selected' : ''}>${g}</option>`).join('')}
+              </select>
+            </td>
+            <td class="px-4 py-3">
+              <div class="flex flex-wrap gap-1.5">
+                <input data-field="rank" value="${esc(u.rank || 'Rookie I')}" placeholder="Rank" class="w-24 px-1.5 py-1 rounded bg-[#120521] border border-purple-500/30 text-white" />
+                <input data-field="matches" type="number" min="0" value="${Number(u.matches || 0)}" title="Matches" class="w-16 px-1.5 py-1 rounded bg-[#120521] border border-purple-500/30 text-white" />
+                <input data-field="wins" type="number" min="0" value="${Number(u.wins || 0)}" title="Wins" class="w-16 px-1.5 py-1 rounded bg-[#120521] border border-purple-500/30 text-white" />
+                <input data-field="kd_ratio" type="number" min="0" step="0.01" value="${Number(u.kd_ratio || 0)}" title="K/D" class="w-16 px-1.5 py-1 rounded bg-[#120521] border border-purple-500/30 text-white" />
+              </div>
+            </td>
+            <td class="px-4 py-3">
+              <select ${isSelf ? 'disabled' : ''} onchange="setRole('${esc(u.id)}', this.value)" aria-label="Role for ${esc(u.gamer_tag)}" class="px-2 py-1 rounded bg-[#120521] border border-purple-500/30 text-white">
+                ${['User', 'Leader', 'Admin'].map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r === 'User' ? 'User (Member)' : r}</option>`).join('')}
+              </select>
+            </td>
+            <td class="px-4 py-3">${badge}</td>
+            <td class="px-4 py-3 flex flex-wrap gap-2">
+              <button onclick="saveProfileEdits('${esc(u.id)}')" class="px-3 py-1 rounded bg-purple-600 text-white font-semibold">Save</button>
+              ${!u.approved
+                ? `<button onclick="setApproval('${esc(u.id)}', true)" class="px-3 py-1 rounded bg-emerald-600 text-white font-semibold">Approve</button>`
+                : `<button ${isSelf ? 'disabled' : ''} onclick="setApproval('${esc(u.id)}', false)" class="px-3 py-1 rounded bg-amber-700/70 text-white disabled:opacity-40">Revoke</button>`
+              }
+              <button ${isSelf ? 'disabled' : ''} onclick="deleteUserProfile('${esc(u.id)}')" class="px-3 py-1 rounded bg-rose-700/70 text-white disabled:opacity-40">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      subscribeProfilesRealtime();
+    }
+
+    loadUsers();
+  </script>
+  <script src="staff.js"></script>
 </body>
 </html>

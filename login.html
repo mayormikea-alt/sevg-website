@@ -45,10 +45,13 @@
 
     <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
       <h1 class="font-display italic font-bold uppercase text-2xl text-white">Portal Sign In</h1>
-      <p class="text-xs text-purple-200/70">Routes automatically to Admin, Clan Leader, or Clan Member portal.</p>
-      <input id="login-identifier" type="text" required placeholder="Email" class="w-full px-4 py-3 rounded-lg bg-purple-950/40 border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400" />
+      <p class="text-xs text-purple-200/70">Routes automatically to Admin, Clan Leader, or Clan Member portal after Gmail confirmation and Admin approval.</p>
+      <input id="login-identifier" type="email" required placeholder="Gmail / Email" class="w-full px-4 py-3 rounded-lg bg-purple-950/40 border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400" />
       <input id="login-password" type="password" required placeholder="Password" class="w-full px-4 py-3 rounded-lg bg-purple-950/40 border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400" />
-      <button type="button" onclick="forgot()" class="text-xs text-fuchsia-300">Forgot password?</button>
+      <div class="flex items-center justify-between">
+        <button type="button" onclick="forgot()" class="text-xs text-fuchsia-300 hover:underline">Forgot password?</button>
+        <button type="button" onclick="resendConfirmation()" class="text-xs text-purple-300 hover:underline">Resend Gmail link</button>
+      </div>
       <button id="login-submit" type="submit" class="w-full py-3 rounded-lg font-display font-bold uppercase tracking-widest text-sm bg-gradient-to-r from-purple-700 to-fuchsia-600 text-white hover:opacity-95">
         Sign In
       </button>
@@ -56,9 +59,9 @@
 
     <form id="register-form" onsubmit="handleRegister(event)" class="space-y-4 hidden">
       <h1 class="font-display italic font-bold uppercase text-2xl text-white">Create SΞVG Account</h1>
-      <p class="text-xs text-purple-200/70">New accounts start as Clan User under SΞVG.</p>
+      <p class="text-xs text-purple-200/70">Step 1: Confirm via Gmail. Step 2: Wait for Admin approval.</p>
       <input id="reg-tag" type="text" required placeholder="Gamer Tag (e.g. SΞVG | ACE)" class="w-full px-4 py-3 rounded-lg bg-purple-950/40 border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400" />
-      <input id="reg-email" type="email" required placeholder="Email Address" class="w-full px-4 py-3 rounded-lg bg-purple-950/40 border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400" />
+      <input id="reg-email" type="email" required placeholder="Email Address (Gmail)" class="w-full px-4 py-3 rounded-lg bg-purple-950/40 border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400" />
       <input id="reg-password" type="password" required minlength="6" placeholder="Password (min. 6 chars)" class="w-full px-4 py-3 rounded-lg bg-purple-950/40 border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400" />
       <select id="reg-game" class="w-full px-4 py-3 rounded-lg bg-[#120521] border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400">
         <option value="ROS Legacy">ROS Legacy</option>
@@ -72,42 +75,129 @@
       </button>
     </form>
 
-    <div id="status-msg" class="mt-4 text-xs text-center text-fuchsia-300 min-h-[1.25rem]"></div>
+    <div id="status-msg" role="status" class="mt-4 text-xs text-center text-fuchsia-300 min-h-[1.5rem]"></div>
   </div>
 
   <script>
-function setStatus(m, bad) { const el = document.getElementById('status-msg'); el.textContent = m; el.style.color = bad ? '#fda4af' : '#f0abfc'; }
-function switchTab(t) {
-  for (const n of ['login','register']) {
-    document.getElementById(n+'-form').classList.toggle('hidden', n !== t);
-    document.getElementById('tab-'+n).classList.toggle('bg-purple-600', n === t);
-  }
-  setStatus('');
-}
-const val = id => document.getElementById(id).value.trim();
-async function handleLogin(e) {
-  e.preventDefault(); setStatus('Signing in...');
-  const { error } = await sb.auth.signInWithPassword({ email: val('login-identifier'), password: document.getElementById('login-password').value });
-  if (error) return setStatus(error.message, true);
-  const p = await getProfile();
-  if (!p) return setStatus('This account has no clan profile. Ask an admin.', true);
-  location.href = pageFor(p.role);
-}
-async function forgot() {
-  const email = val('login-identifier');
-  if (!email) return setStatus('Type your email first, then tap Forgot password.', true);
-  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: new URL('reset.html', location.href).href });
-  setStatus(error ? error.message : 'Check your email for the reset link.', !!error);
-}
-async function handleRegister(e) {
-  e.preventDefault(); setStatus('Creating account...');
-  const { data, error } = await sb.auth.signUp({ email: val('reg-email'), password: document.getElementById('reg-password').value,
-    options: { data: { gamer_tag: val('reg-tag'), main_game: val('reg-game') } } });
-  if (error) return setStatus(/database error/i.test(error.message) ? 'That gamer tag may be taken. Try another.' : error.message, true);
-  if (!data.session) return setStatus('Check your email to confirm your account, then sign in.');
-  location.href = 'member.html';
-}
-getProfile().then(p => { if (p) location.href = pageFor(p.role); });
-</script>
+    function setStatus(msg, isError = false) {
+      const el = document.getElementById('status-msg');
+      el.textContent = msg;
+      el.style.color = isError ? '#fda4af' : '#f0abfc';
+    }
+
+    function switchTab(tab) {
+      for (const name of ['login', 'register']) {
+        document.getElementById(name + '-form').classList.toggle('hidden', name !== tab);
+        const btn = document.getElementById('tab-' + name);
+        btn.classList.toggle('bg-purple-600', name === tab);
+        btn.classList.toggle('text-white', name === tab);
+      }
+      setStatus('');
+    }
+
+    const val = id => document.getElementById(id).value.trim();
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const email = val('login-identifier').toLowerCase();
+      const password = document.getElementById('login-password').value;
+      setStatus('Signing in...');
+
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        if (/email not confirmed/i.test(error.message)) {
+          return setStatus('Check your Gmail inbox and click the confirmation link first.', true);
+        }
+        return setStatus(error.message, true);
+      }
+
+      if (!data.user?.email_confirmed_at) {
+        await sb.auth.signOut();
+        return setStatus('Your email is not confirmed yet. Check your Gmail inbox.', true);
+      }
+
+      const profile = await getProfile();
+      if (!profile) {
+        return setStatus('This account has no clan profile yet. Contact an Admin.', true);
+      }
+
+      if (!profile.approved && profile.role !== 'Admin') {
+        await sb.auth.signOut();
+        return setStatus('Email confirmed! Your account is still waiting for Admin approval.', true);
+      }
+
+      const roleName = profile.role === 'Leader' ? 'Clan Leader' : profile.role === 'Admin' ? 'Admin' : 'Clan Member';
+      setStatus(`Signed in as ${roleName}. Redirecting...`);
+      location.href = pageFor(profile.role);
+    }
+
+    async function resendConfirmation() {
+      const email = val('login-identifier').toLowerCase();
+      if (!email) return setStatus('Enter your Gmail address first, then click Resend Gmail link.', true);
+      setStatus('Sending confirmation email...');
+      const { error } = await sb.auth.resend({
+        type: 'signup',
+        email,
+        options: { emailRedirectTo: new URL('login.html', location.href).href }
+      });
+      setStatus(error ? error.message : 'Confirmation link sent. Check your Gmail.', !!error);
+    }
+
+    async function forgot() {
+      const email = val('login-identifier').toLowerCase();
+      if (!email) return setStatus('Type your email first, then tap Forgot password.', true);
+      const { error } = await sb.auth.resetPasswordForEmail(email, {
+        redirectTo: new URL('reset.html', location.href).href
+      });
+      setStatus(error ? error.message : 'Check your email for the reset link.', !!error);
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      const email = val('reg-email').toLowerCase();
+      const gamer_tag = val('reg-tag');
+      const main_game = document.getElementById('reg-game').value;
+      const password = document.getElementById('reg-password').value;
+      setStatus('Creating account...');
+
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: new URL('login.html', location.href).href,
+          data: { gamer_tag, main_game }
+        }
+      });
+
+      if (error) {
+        return setStatus(/database error|already registered/i.test(error.message) ? 'That email or gamer tag may already be in use.' : error.message, true);
+      }
+
+      if (data.session) {
+        await sb.auth.signOut();
+      }
+
+      e.target.reset();
+      switchTab('login');
+      setStatus('Registered! Check your Gmail to confirm, then wait for Admin approval.');
+    }
+
+    (async function initLoginPage() {
+      const params = new URLSearchParams(location.search);
+      const status = params.get('status');
+      if (status === 'unconfirmed') {
+        setStatus('Please confirm your Gmail address before accessing the portal.', true);
+      } else if (status === 'pending_approval') {
+        setStatus('Your email is confirmed, but an Admin has not approved your account yet.', true);
+      } else if (status === 'no_profile') {
+        setStatus('No profile found for this account. Ask an Admin.', true);
+      }
+
+      const profile = await getProfile();
+      if (profile && (profile.approved || profile.role === 'Admin')) {
+        location.href = pageFor(profile.role);
+      }
+    })();
+  </script>
 </body>
 </html>

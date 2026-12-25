@@ -2,12 +2,18 @@ const sb = window.supabase.createClient('https://fgecnsmrtrfwpgjdwoc.supabase.co
 const GAMES = ['ROS Legacy','Valorant','Mobile Legends','CS2','Call of Duty'];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => '&#'+c.charCodeAt(0)+';');
 const pageFor = r => r === 'Admin' ? 'admin.html' : r === 'Leader' ? 'leader.html' : 'member.html';
+
 async function getProfile() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return null;
-  const { data } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  const { data, error } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  if (error) {
+    console.error('getProfile error:', error.message);
+    return null;
+  }
   return data;
 }
+
 async function requireRole(...roles) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) { location.href = 'login.html'; return null; }
@@ -26,4 +32,8 @@ async function requireRole(...roles) {
   if (roles.length && !roles.includes(p.role)) { location.href = pageFor(p.role); return null; }
   return p;
 }
-async function logout() { await sb.auth.signOut(); location.href = 'login.html'; }
+
+async function logout() {
+  await sb.auth.signOut();
+  location.href = 'login.html';
+}

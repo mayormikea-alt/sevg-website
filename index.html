@@ -744,10 +744,21 @@
     }
     async function handleContactSubmit(e) {
       e.preventDefault();
+      const submitBtn = e.target.querySelector('button[type="submit"]');
       const [gamer_tag, contact, game, message] = [...e.target.querySelectorAll('input,select,textarea')].map(x => x.value.trim());
-      const { error } = await sb.from('applications').insert({ gamer_tag, contact, game, message });
-      if (error) return showToast('Could not send. Please try again.');
-      closeContactModal(); e.target.reset(); showToast('Application sent.');
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const { error } = await sb.from('applications').insert({ gamer_tag, contact, game, message });
+        if (error) {
+          console.error('Application insert failed:', error);
+          return showToast(`Could not send (${error.code || 'check Supabase URL/RLS'}).`);
+        }
+        closeContactModal();
+        e.target.reset();
+        showToast('Application sent.');
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
     }
 
     async function showSignedIn() {

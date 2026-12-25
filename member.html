@@ -41,29 +41,83 @@
       <div class="flex justify-between"><span class="text-purple-300">Division Game</span><span id="info-game" class="font-semibold">ROS Legacy</span></div>
       <div class="flex justify-between"><span class="text-purple-300">Role</span><span id="info-role" class="font-semibold">User</span></div>
     </div>
+
+    <section id="edit-profile-panel" class="glass-card rounded-2xl p-6 space-y-4 hidden">
+      <h2 class="font-display font-bold uppercase tracking-widest text-sm text-white">Edit Profile</h2>
+      <form onsubmit="saveProfile(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <input id="edit-tag" type="text" required placeholder="Gamer tag" class="px-3 py-2 rounded-lg bg-[#120521] border border-purple-500/35 text-sm text-white" />
+        <select id="edit-game" class="px-3 py-2 rounded-lg bg-[#120521] border border-purple-500/35 text-sm text-white"></select>
+        <button type="submit" class="px-4 py-2 rounded-lg text-xs font-display font-bold uppercase tracking-widest bg-gradient-to-r from-purple-700 to-fuchsia-600 text-white">Save Changes</button>
+      </form>
+    </section>
+
+    <div id="member-status" role="status" class="text-xs text-fuchsia-300 min-h-[1.25rem]"></div>
   </div>
 
   <button onclick="editProfile()" class="max-w-3xl mx-auto block mt-4 px-4 py-2 rounded-lg bg-purple-600 text-white">Edit profile</button>
   <script>
-async function editProfile() {
-  const p = await getProfile();
-  const tag = prompt('Gamer tag', p.gamer_tag); if (!tag) return;
-  const game = prompt('Division game: ' + GAMES.join(', '), p.main_game); if (!game) return;
-  if (!GAMES.includes(game)) return alert('Type the game exactly as listed.');
-  const { error } = await sb.rpc('update_me', { tag: tag.trim(), game });
-  if (error) alert(error.message); else loadProfile();
-}
-async function loadProfile() {
-  const p = await requireRole(); if (!p) return;
-  const set = (id, v) => document.getElementById(id).textContent = v;
-  set('member-tag', p.gamer_tag); set('stat-matches', p.matches); set('stat-wins', p.wins); set('stat-kd', p.kd_ratio);
-  set('stat-rank', p.rank); set('info-clan', p.clan); set('info-game', p.main_game); set('info-role', p.role);
-  document.getElementById('nav-landing').classList.remove('hidden');
-  document.getElementById('nav-leader').classList.toggle('hidden', p.role === 'User');
-  document.getElementById('nav-admin').classList.toggle('hidden', p.role !== 'Admin');
-}
-loadProfile(); setInterval(loadProfile, 15000);
-</script>
-<script src="avatar.js"></script>
+    let memberChannel = null;
+
+    function setMemberStatus(msg, isError = false) {
+      const el = document.getElementById('member-status');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.color = isError ? '#fda4af' : '#f0abfc';
+    }
+
+    async function editProfile() {
+      const p = await getProfile();
+      if (!p) return setMemberStatus('Please sign in again.', true);
+      const panel = document.getElementById('edit-profile-panel');
+      const select = document.getElementById('edit-game');
+      select.innerHTML = GAMES.map(g => `<option value="${esc(g)}" ${p.main_game === g ? 'selected' : ''}>${esc(g)}</option>`).join('');
+      document.getElementById('edit-tag').value = p.gamer_tag || '';
+      panel.classList.remove('hidden');
+      document.getElementById('edit-tag').focus();
+    }
+
+    async function saveProfile(e) {
+      e.preventDefault();
+      const tag = document.getElementById('edit-tag').value.trim();
+      const game = document.getElementById('edit-game').value;
+      if (!tag) return setMemberStatus('Gamer tag is required.', true);
+      if (!GAMES.includes(game)) return setMemberStatus('Choose a valid division game.', true);
+
+      const { error } = await sb.rpc('update_me', { tag, game });
+      if (error) return setMemberStatus(error.message, true);
+      document.getElementById('edit-profile-panel').classList.add('hidden');
+      setMemberStatus('Profile updated.');
+      await loadProfile();
+    }
+
+    async function loadProfile() {
+      const p = await requireRole(); if (!p) return;
+      const set = (id, v) => document.getElementById(id).textContent = v;
+      set('member-tag', p.gamer_tag);
+      set('stat-matches', Number(p.matches || 0));
+      set('stat-wins', Number(p.wins || 0));
+      set('stat-kd', Number(p.kd_ratio || 0).toFixed(2));
+      set('stat-rank', p.rank || 'Rookie I');
+      set('info-clan', p.clan || 'SΞVG');
+      set('info-game', p.main_game || 'ROS Legacy');
+      set('info-role', p.role || 'User');
+      document.getElementById('nav-landing').classList.remove('hidden');
+      document.getElementById('nav-leader').classList.toggle('hidden', p.role === 'User');
+      document.getElementById('nav-admin').classList.toggle('hidden', p.role !== 'Admin');
+    }
+
+    loadProfile();
+    memberChannel = sb.channel('member-profile-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => loadProfile())
+      .subscribe();
+
+    window.addEventListener('beforeunload', () => {
+      if (memberChannel) {
+        sb.removeChannel(memberChannel);
+        memberChannel = null;
+      }
+    });
+  </script>
+  <script src="avatar.js"></script>
 </body>
 </html>

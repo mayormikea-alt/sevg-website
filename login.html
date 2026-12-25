@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEV7N GENERALS (SΞVG) — Login &amp; Register</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="auth.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      background:
+        radial-gradient(circle at 20% 20%, rgba(147, 51, 234, 0.22), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(192, 38, 211, 0.16), transparent 50%),
+        #050208;
+      color: #f3ecfa;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-display { font-family: 'Rajdhani', sans-serif; }
+    .glass-card {
+      background: rgba(16, 6, 28, 0.78);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(168, 85, 247, 0.35);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-md glass-card rounded-2xl p-6 sm:p-8 shadow-[0_0_40px_rgba(147,51,234,0.22)]">
+    <div class="flex items-center justify-between mb-6">
+      <a href="index.html" class="text-xs font-display font-bold uppercase tracking-widest text-purple-200 hover:text-white">
+        ← Landing Page
+      </a>
+      <span class="font-display italic font-extrabold tracking-[0.2em] text-xl text-fuchsia-300">SΞVG</span>
+    </div>
+
+    <div class="flex rounded-xl bg-purple-950/60 p-1 border border-purple-500/30 mb-6">
+      <button id="tab-login" type="button" onclick="switchTab('login')" class="flex-1 py-2.5 rounded-lg text-xs font-display font-bold uppercase tracking-widest bg-purple-600 text-white">
+        Login
+      </button>
+      <button id="tab-register" type="button" onclick="switchTab('register')" class="flex-1 py-2.5 rounded-lg text-xs font-display font-bold uppercase tracking-widest text-purple-200 hover:text-white">
+        Register
+      </button>
+    </div>
+
+    <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+      <h1 class="font-display italic font-bold uppercase text-2xl text-white">Portal Sign In</h1>
+      <p class="text-xs text-purple-200/70">Routes automatically to Admin, Clan Leader, or Clan Member portal.</p>
+      <input id="login-identifier" type="text" required placeholder="Email" class="w-full px-4 py-3 rounded-lg bg-purple-950/40 border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400" />
+      <input id="login-password" type="password" required placeholder="Password" class="w-full px-4 py-3 rounded-lg bg-purple-950/40 border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400" />
+      <button type="button" onclick="forgot()" class="text-xs text-fuchsia-300">Forgot password?</button>
+      <button id="login-submit" type="submit" class="w-full py-3 rounded-lg font-display font-bold uppercase tracking-widest text-sm bg-gradient-to-r from-purple-700 to-fuchsia-600 text-white hover:opacity-95">
+        Sign In
+      </button>
+    </form>
+
+    <form id="register-form" onsubmit="handleRegister(event)" class="space-y-4 hidden">
+      <h1 class="font-display italic font-bold uppercase text-2xl text-white">Create SΞVG Account</h1>
+      <p class="text-xs text-purple-200/70">New accounts start as Clan User under SΞVG.</p>
+      <input id="reg-tag" type="text" required placeholder="Gamer Tag (e.g. SΞVG | ACE)" class="w-full px-4 py-3 rounded-lg bg-purple-950/40 border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400" />
+      <input id="reg-email" type="email" required placeholder="Email Address" class="w-full px-4 py-3 rounded-lg bg-purple-950/40 border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400" />
+      <input id="reg-password" type="password" required minlength="6" placeholder="Password (min. 6 chars)" class="w-full px-4 py-3 rounded-lg bg-purple-950/40 border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400" />
+      <select id="reg-game" class="w-full px-4 py-3 rounded-lg bg-[#120521] border border-purple-500/30 text-sm text-white focus:outline-none focus:border-purple-400">
+        <option value="ROS Legacy">ROS Legacy</option>
+        <option value="Valorant">Valorant</option>
+        <option value="Mobile Legends">Mobile Legends</option>
+        <option value="CS2">CS2</option>
+        <option value="Call of Duty">Call of Duty</option>
+      </select>
+      <button id="reg-submit" type="submit" class="w-full py-3 rounded-lg font-display font-bold uppercase tracking-widest text-sm bg-gradient-to-r from-purple-700 to-fuchsia-600 text-white hover:opacity-95">
+        Register Account
+      </button>
+    </form>
+
+    <div id="status-msg" class="mt-4 text-xs text-center text-fuchsia-300 min-h-[1.25rem]"></div>
+  </div>
+
+  <script>
+function setStatus(m, bad) { const el = document.getElementById('status-msg'); el.textContent = m; el.style.color = bad ? '#fda4af' : '#f0abfc'; }
+function switchTab(t) {
+  for (const n of ['login','register']) {
+    document.getElementById(n+'-form').classList.toggle('hidden', n !== t);
+    document.getElementById('tab-'+n).classList.toggle('bg-purple-600', n === t);
+  }
+  setStatus('');
+}
+const val = id => document.getElementById(id).value.trim();
+async function handleLogin(e) {
+  e.preventDefault(); setStatus('Signing in...');
+  const { error } = await sb.auth.signInWithPassword({ email: val('login-identifier'), password: document.getElementById('login-password').value });
+  if (error) return setStatus(error.message, true);
+  const p = await getProfile();
+  if (!p) return setStatus('This account has no clan profile. Ask an admin.', true);
+  location.href = pageFor(p.role);
+}
+async function forgot() {
+  const email = val('login-identifier');
+  if (!email) return setStatus('Type your email first, then tap Forgot password.', true);
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: new URL('reset.html', location.href).href });
+  setStatus(error ? error.message : 'Check your email for the reset link.', !!error);
+}
+async function handleRegister(e) {
+  e.preventDefault(); setStatus('Creating account...');
+  const { data, error } = await sb.auth.signUp({ email: val('reg-email'), password: document.getElementById('reg-password').value,
+    options: { data: { gamer_tag: val('reg-tag'), main_game: val('reg-game') } } });
+  if (error) return setStatus(/database error/i.test(error.message) ? 'That gamer tag may be taken. Try another.' : error.message, true);
+  if (!data.session) return setStatus('Check your email to confirm your account, then sign in.');
+  location.href = 'member.html';
+}
+getProfile().then(p => { if (p) location.href = pageFor(p.role); });
+</script>
+</body>
+</html>

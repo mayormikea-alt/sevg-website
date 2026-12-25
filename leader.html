@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEV7N GENERALS (SΞVG) — Clan Leader Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="auth.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { background: #050208; color: #f3ecfa; font-family: 'Inter', sans-serif; }
+    .font-display { font-family: 'Rajdhani', sans-serif; }
+    .glass-card { background: rgba(16, 6, 28, 0.72); border: 1px solid rgba(168, 85, 247, 0.35); }
+  </style>
+</head>
+<body class="min-h-screen p-4 sm:p-8">
+  <div class="max-w-4xl mx-auto space-y-6">
+    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-purple-500/25 pb-4">
+      <div>
+        <span class="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-purple-600/25 text-purple-200 border border-purple-400/40">Leader Portal</span>
+        <h1 id="leader-tag" class="mt-2 font-display italic font-bold uppercase text-3xl text-white">SΞVG Division Lead</h1>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a href="index.html" class="px-3.5 py-2 rounded-lg text-xs font-display font-bold uppercase tracking-widest border border-purple-500/40 text-purple-200">Landing</a>
+        <a href="member.html" class="px-3.5 py-2 rounded-lg text-xs font-display font-bold uppercase tracking-widest border border-purple-500/40 text-purple-200">Member</a>
+        <button onclick="logout()" class="px-4 py-2 rounded-lg text-xs font-display font-bold uppercase tracking-widest bg-purple-600 text-white">Logout</button>
+      </div>
+    </header>
+
+    <div class="glass-card rounded-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-purple-500/20">
+        <h2 class="font-display font-bold uppercase tracking-widest text-sm text-white">Roster Division Assignment</h2>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-purple-950/60 text-purple-300 uppercase text-[10px]">
+            <tr>
+              <th class="px-4 py-3">Member</th>
+              <th class="px-4 py-3">Clan</th>
+              <th class="px-4 py-3">Division Game</th>
+              <th class="px-4 py-3">Rank and stats</th>
+            </tr>
+          </thead>
+          <tbody id="leader-rows" class="divide-y divide-purple-500/15"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+async function updateDivision(id, main_game) {
+  const { error } = await sb.from('profiles').update({ main_game }).eq('id', id);
+  if (error) alert(error.message);
+}
+async function saveStat(id, key, input) {
+  const { error } = await sb.from('profiles').update({ [key]: input.value }).eq('id', id);
+  input.style.outline = '2px solid ' + (error ? '#fda4af' : '#86efac');
+  if (error) alert(error.message);
+}
+async function loadRoster() {
+  const me = await requireRole('Leader','Admin'); if (!me) return;
+  document.getElementById('leader-tag').textContent = me.gamer_tag;
+  const { data } = await sb.from('profiles').select('*').order('gamer_tag');
+  document.getElementById('leader-rows').innerHTML = (data || []).map(u => `<tr><td class="px-4 py-3 text-white">${esc(u.gamer_tag)}</td><td class="px-4 py-3">${esc(u.clan)}</td>
+    <td class="px-4 py-3"><select onchange="updateDivision('${u.id}', this.value)" class="px-2 py-1 rounded bg-[#120521] text-white">${GAMES.map(g => `<option ${u.main_game === g ? 'selected' : ''}>${g}</option>`).join('')}</select></td>
+    <td class="px-4 py-3">${['rank','matches','wins','kd_ratio'].map(k => `<label class="inline-block mr-2 text-purple-300">${k.replace('_ratio','')}<input class="block w-20 px-2 py-1 rounded bg-[#120521] text-white" ${k === 'rank' ? '' : 'type="number" min="0" step="any"'} value="${esc(u[k])}" onchange="saveStat('${u.id}','${k}',this)"></label>`).join('')}</td></tr>`).join('');
+}
+loadRoster();
+</script>
+<script src="staff.js"></script>
+</body>
+</html>

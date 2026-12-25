@@ -1,5 +1,25 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SΞVG: New password</title><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="auth.js"></script>
-<style>body{background:#050208;color:#f3ecfa;font-family:sans-serif;max-width:22rem;margin:15vh auto;padding:1rem}input,button{width:100%;box-sizing:border-box;padding:.8rem;margin:.4rem 0;border-radius:.5rem;border:1px solid #9333ea;background:#120521;color:#fff}button{background:#9333ea}</style></head>
-<body><h1>Set a new password</h1><form id="f"><input id="p" type="password" minlength="6" required placeholder="New password" aria-label="New password"><button>Save password</button></form><p id="m" role="status"></p>
-<script>f.onsubmit = async e => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: p.value }); m.textContent = error ? error.message : 'Password saved.'; if (!error) location.href = 'login.html'; };</script></body></html>
+<!-- ... existing code ... -->
+<style>body{background:#050208;color:#f3ecfa;font-family:sans-serif;max-width:22rem;margin:15vh auto;padding:1rem}input,button{width:100%;box-sizing:border-box;padding:.8rem;margin:.4rem 0;border-radius:.5rem;border:1px solid #9333ea;background:#120521;color:#fff}button{background:#9333ea;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.back{display:inline-block;margin-bottom:.75rem;color:#e9d5ff;font-size:.85rem;text-decoration:none}</style></head>
+<body><a class="back" href="login.html">← Back to login</a><h1>Set a new password</h1><form id="f"><input id="p" type="password" minlength="6" required placeholder="New password" aria-label="New password"><button id="save-btn">Save password</button></form><p id="m" role="status"></p>
+<script>
+const saveBtn = document.getElementById('save-btn');
+(async () => {
+  if (typeof sb === 'undefined') { m.textContent = 'Auth client failed to load.'; saveBtn.disabled = true; return; }
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session && !location.hash.includes('access_token') && !location.search.includes('code=')) {
+    m.textContent = 'Open the password reset link from your email first.';
+  }
+})();
+f.onsubmit = async e => {
+  e.preventDefault();
+  saveBtn.disabled = true;
+  m.textContent = 'Saving password...';
+  try {
+    const { error } = await sb.auth.updateUser({ password: p.value });
+    m.textContent = error ? error.message : 'Password saved. Redirecting to login...';
+    if (!error) setTimeout(() => location.href = 'login.html', 900);
+  } finally {
+    saveBtn.disabled = false;
+  }
+};
+</script></body></html>

@@ -129,23 +129,46 @@ window.addToCart = name => { item = name; document.getElementById('order-item').
 
 document.getElementById('order-form').onsubmit = async e => {
   e.preventDefault();
-  const payload = { item, ...Object.fromEntries(new FormData(e.target)) };
+  const form = e.target;
+  const submitBtn = form.querySelector('.sevg-order-submit');
+  const payload = { item, ...Object.fromEntries(new FormData(form)) };
   payload.size = (payload.size || '').trim() || null;
-  const { error } = await sb.from('orders').insert(payload);
-  if (!error) { e.target.reset(); order.close(); }
-  showToast(error ? 'Could not send. Please try again.' : 'Pre-order sent. We will contact you.');
+
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const { error } = await sb.from('orders').insert(payload);
+    if (!error) { form.reset(); order.close(); }
+    showToast(error ? 'Could not send. Please try again.' : 'Pre-order sent. We will contact you.');
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
 };
 
 window.handleNewsletter = async e => {
-  e.preventDefault(); const form = e.target;
-  const email = form.querySelector('input').value.trim().toLowerCase();
-  const { error } = await sb.from('subscribers').insert({ email });
-  if (error && error.code !== '23505') return showToast('Could not sign you up. Please try again.');
-  form.reset(); showToast('You are on the list.');
+  e.preventDefault();
+  const form = e.target;
+  const submitBtn = form.querySelector('button[type="submit"]');
+  const input = form.querySelector('input');
+  const email = (input?.value || '').trim().toLowerCase();
+  if (!email) return;
+
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const { error } = await sb.from('subscribers').insert({ email });
+    if (error && error.code !== '23505') return showToast('Could not sign you up. Please try again.');
+    form.reset();
+    showToast('You are on the list.');
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
 };
 
 function loadPublicEvents() {
-  sb.from('events').select('*').gte('starts_at', new Date().toISOString()).order('starts_at').then(({ data }) => {
+  sb.from('events').select('*').gte('starts_at', new Date().toISOString()).order('starts_at').then(({ data, error }) => {
+    if (error) {
+      console.error('loadPublicEvents error:', error.message);
+      return;
+    }
     const container = document.querySelector('#matches > div');
     if (!container) return;
     container.querySelectorAll('[data-db-event="1"]').forEach(n => n.remove());
@@ -155,6 +178,12 @@ function loadPublicEvents() {
 }
 
 loadPublicEvents();
-sb.channel('site-events-live')
+const siteEventsChannel = sb.channel('site-events-live')
   .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, () => loadPublicEvents())
   .subscribe();
+
+window.addEventListener('beforeunload', () => {
+  if (siteEventsChannel) {
+    sb.removeChannel(siteEventsChannel);
+  }
+});

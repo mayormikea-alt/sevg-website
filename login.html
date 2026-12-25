@@ -97,17 +97,50 @@
 
     const val = id => document.getElementById(id).value.trim();
 
+    function setBusy(btnId, busy) {
+      const btn = document.getElementById(btnId);
+      if (btn) btn.disabled = busy;
+    }
+
     async function handleLogin(e) {
       e.preventDefault();
+      if (typeof sb === 'undefined') return setStatus('Auth client failed to load. Refresh the page.', true);
       const email = val('login-identifier').toLowerCase();
       const password = document.getElementById('login-password').value;
+      setBusy('login-submit', true);
       setStatus('Signing in...');
 
-      const { data, error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) {
-        if (/email not confirmed/i.test(error.message)) {
-          return setStatus('Check your Gmail inbox and click the confirmation link first.', true);
+      try {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) {
+          if (/email not confirmed/i.test(error.message)) {
+            return setStatus('Check your Gmail inbox and click the confirmation link first.', true);
+          }
+          return setStatus(error.message, true);
         }
+
+        if (!data.user?.email_confirmed_at) {
+          await sb.auth.signOut();
+          return setStatus('Your email is not confirmed yet. Check your Gmail inbox.', true);
+        }
+
+        const profile = await getProfile();
+        if (!profile) {
+          return setStatus('This account has no clan profile yet. Contact an Admin.', true);
+        }
+
+        if (!profile.approved && profile.role !== 'Admin') {
+          await sb.auth.signOut();
+          return setStatus('Email confirmed! Your account is still waiting for Admin approval.', true);
+        }
+
+        const roleName = profile.role === 'Leader' ? 'Clan Leader' : profile.role === 'Admin' ? 'Admin' : 'Clan Member';
+        setStatus(`Signed in as ${roleName}. Redirecting...`);
+        location.href = pageFor(profile.role);
+      } finally {
+        setBusy('login-submit', false);
+      }
+    }
         return setStatus(error.message, true);
       }
 
@@ -154,19 +187,39 @@
 
     async function handleRegister(e) {
       e.preventDefault();
+      if (typeof sb === 'undefined') return setStatus('Auth client failed to load. Refresh the page.', true);
       const email = val('reg-email').toLowerCase();
       const gamer_tag = val('reg-tag');
       const main_game = document.getElementById('reg-game').value;
       const password = document.getElementById('reg-password').value;
+      setBusy('reg-submit', true);
       setStatus('Creating account...');
 
-      const { data, error } = await sb.auth.signUp({
-        email,
-        password,
-        options: {
-          emailRedirectTo: new URL('login.html', location.href).href,
-          data: { gamer_tag, main_game }
+      try {
+        const { data, error } = await sb.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: new URL('login.html', location.href).href,
+            data: { gamer_tag, main_game }
+          }
+        });
+
+        if (error) {
+          return setStatus(/database error|already registered/i.test(error.message) ? 'That email or gamer tag may already be in use.' : error.message, true);
         }
+
+        if (data.session) {
+          await sb.auth.signOut();
+        }
+
+        e.target.reset();
+        switchTab('login');
+        setStatus('Registered! Check your Gmail to confirm, then wait for Admin approval.');
+      } finally {
+        setBusy('reg-submit', false);
+      }
+    }
       });
 
       if (error) {
